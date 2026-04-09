@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"URLshorter/internal/domain"
+	"github.com/liss-ai/url-shortener/internal/domain"
 )
 
 type Repository struct {

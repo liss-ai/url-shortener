@@ -1,19 +1,21 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"log"
 	"net/http"
 	"os"
-	"context"
 
-	"URLshorter/internal/config"
-	"URLshorter/internal/delivery/http/handler"
-	"URLshorter/internal/delivery/http/router"
-	"URLshorter/internal/repository/memory"
-	"URLshorter/internal/repository/postgres"
-	"URLshorter/internal/usecase"
+	rediscache "github.com/liss-ai/url-shortener/internal/cache/redis"
+	"github.com/liss-ai/url-shortener/internal/config"
+	"github.com/liss-ai/url-shortener/internal/delivery/http/handler"
+	"github.com/liss-ai/url-shortener/internal/delivery/http/router"
+	"github.com/liss-ai/url-shortener/internal/repository/cached"
+	"github.com/liss-ai/url-shortener/internal/repository/memory"
+	"github.com/liss-ai/url-shortener/internal/repository/postgres"
+	"github.com/liss-ai/url-shortener/internal/usecase"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -73,7 +75,21 @@ func mustCreateRepository(cfg config.Config) (usecase.LinkRepo, func()) {
 			log.Fatalf("ping postgres: %v", err)
 		}
 
-		return postgres.NewRepository(db), func() {
+		var repo usecase.LinkRepo = postgres.NewRepository(db)
+		var redisClient *rediscache.Client
+
+		if cfg.RedisEnabled {
+			redisClient = rediscache.NewClient(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB, cfg.RedisTTL)
+			repo = cached.NewRepository(repo, redisClient)
+		}
+
+		return repo, func() {
+			if redisClient != nil {
+				if err := redisClient.Close(); err != nil {
+					log.Printf("close redis connection: %v", err)
+				}
+			}
+
 			if err := db.Close(); err != nil {
 				log.Printf("close postgres connection: %v", err)
 			}

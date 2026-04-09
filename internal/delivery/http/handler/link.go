@@ -5,10 +5,10 @@ import (
 	"errors"
 	"net/http"
 
-	"URLshorter/internal/domain"
-	"URLshorter/internal/usecase"
-
 	"github.com/gorilla/mux"
+
+	"github.com/liss-ai/url-shortener/internal/domain"
+	"github.com/liss-ai/url-shortener/internal/usecase"
 )
 
 type LinkHandler struct {
@@ -38,10 +38,9 @@ func (h *LinkHandler) CreateLink(w http.ResponseWriter, r *http.Request) {
 	}
 
 	link, err := h.service.CreateShortLink(r.Context(), req.URL)
-
 	if err != nil {
-		if errors.Is(err, domain.ErrEmptyURL) {
-			http.Error(w, domain.ErrEmptyURL.Error(), http.StatusBadRequest)
+		if errors.Is(err, domain.ErrEmptyURL) || errors.Is(err, domain.ErrInvalidURL) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -60,7 +59,6 @@ func (h *LinkHandler) CreateLink(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to encode response", http.StatusInternalServerError)
 		return
 	}
-
 }
 
 func (h *LinkHandler) GetLink(w http.ResponseWriter, r *http.Request) {

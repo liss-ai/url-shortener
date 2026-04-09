@@ -8,24 +8,10 @@
 - две реализации хранилища:
   - `memory`
   - `postgres`
-
-## Что уже реализовано
-
-- HTTP API на Go
-- `POST /links` для создания короткой ссылки
-- `GET /{code}` для перехода по оригинальной ссылке
-- генерация short code длиной 10 символов из алфавита:
-  - `a-z`
-  - `A-Z`
-  - `0-9`
-  - `_`
-- in-memory storage как встроенный пакет приложения
-- PostgreSQL storage
+- возможность подключения Redis поверх PostgreSQL
 - выбор типа хранилища через параметр запуска
-- Dockerfile
-- `docker-compose.yml` для запуска приложения вместе с PostgreSQL
-- SQL-миграция для таблицы `links`
-- дамп `memory`-хранилища по таймеру
+- unit-тесты
+
 
 ## Архитектура
 
@@ -35,6 +21,8 @@
 - `internal/usecase` — бизнес-логика
 - `internal/repository/memory` — хранение в памяти
 - `internal/repository/postgres` — хранение в PostgreSQL
+- `internal/repository/cached` — обертка `PostgreSQL + Redis cache`
+- `internal/cache/redis` — адаптер к Redis
 - `internal/delivery/http` — HTTP ручки и маршруты
 - `internal/config` — конфигурация приложения
 - `pkg/shortcode` — генерация коротких кодов
@@ -76,7 +64,6 @@ GET /Ab3_defG12
 - `302 Found`
 - заголовок `Location: <original_url>`
 
-
 ## Конфигурация
 
 Поддерживаются переменные окружения:
@@ -86,7 +73,12 @@ GET /Ab3_defG12
   - `memory`
   - `postgres`
 - `POSTGRES_DSN` — DSN для PostgreSQL
-- `MEMORY_DUMP_PATH` — путь к dump-файлу для `memory` storage
+- `REDIS_ENABLED` — включает Redis поверх PostgreSQL
+- `REDIS_ADDR` — адрес Redis, по умолчанию `localhost:6379`
+- `REDIS_PASSWORD` — пароль Redis
+- `REDIS_DB` — номер Redis бд
+- `REDIS_TTL` — TTL для кэш-записей, по умолчанию `1h`
+- `MEMORY_DUMP_PATH` — путь к дамп-файлу для `memory` storage
 - `MEMORY_DUMP_INTERVAL` — интервал автодампа для `memory`, по умолчанию `30s`
 
 ## Запуск без Docker
@@ -108,9 +100,17 @@ POSTGRES_DSN='postgres://postgres:postgres@localhost:5432/urlshorter?sslmode=dis
 go run ./cmd/urlshortener
 ```
 
-Перед запуском в режиме `postgres` нужно создать таблицу из файла:
+### Postgres + Redis cache
 
-- 001_create_links.sql
+```bash
+STORAGE_TYPE=postgres \
+POSTGRES_DSN='postgres://postgres:postgres@localhost:5432/urlshorter?sslmode=disable' \
+REDIS_ENABLED=true \
+REDIS_ADDR=localhost:6379 \
+go run ./cmd/urlshortener
+```
+
+Перед запуском в режиме `postgres` нужно создать таблицу из файла `migrations/001_create_links.sql`.
 
 ## Запуск через Docker
 
@@ -122,17 +122,33 @@ docker compose up --build
 
 - приложение
 - PostgreSQL
+- Redis
 
 Миграция таблицы применяется при инициализации контейнера PostgreSQL.
+
+## Как используется Redis
+
+Redis работает как кэш поверх PostgreSQL:
+
+- при `GET /{code}`:
+  - сначала ищем запись в Redis
+  - если нашли, сразу возвращаем результат
+  - если не нашли, идем в PostgreSQL
+  - после чтения прогреваем Redis
+- при записи:
+  - сначала пишем в PostgreSQL
+  - затем кладем в Redis только пару `short_code -> original_url`
+
+PostgreSQL остается `source of truth`.
 
 ## Dump для memory storage
 
 Для локального `memory`-хранилища реализована простая политика:
 
 - при старте:
-  - если дамп файл существует, хранилище восстанавливается из него
+  - если дамп-файл существует, хранилище восстанавливается из него
   - если файла нет, сервис стартует с пустым хранилищем
-  - если поврежден, сервис логирует ошибку и стартует с пустым хранилищем
+  - если дамп поврежден, сервис логирует ошибку и стартует с пустым хранилищем
 - во время работы:
   - выполняется автодамп по таймеру
 - при завершении:
@@ -140,7 +156,7 @@ docker compose up --build
 
 Формат: JSON
 
-Сохраняется список ссылок, после чего внутренние индексы `byCode` и `byURL` пересобираются при восстановлении.
+В дамп сохраняется список ссылок, после чего внутренние индексы `byCode` и `byURL` пересобираются при восстановлении.
 
 ## Пример проверки
 
@@ -158,7 +174,8 @@ curl -X POST http://localhost:8080/links \
 curl -i http://localhost:8080/<short_code>
 ```
 
-## Что осталось доделать
+## Проверка тестов
 
-- unit-тесты
-- более строгая валидация URL
+```bash
+go test ./...
+```

@@ -3,7 +3,7 @@ package router
 import (
 	"net/http"
 
-	"URLshorter/internal/delivery/http/handler"
+	"github.com/liss-ai/url-shortener/internal/delivery/http/handler"
 
 	"github.com/gorilla/mux"
 )

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"URLshorter/internal/domain"
+	"github.com/liss-ai/url-shortener/internal/domain"
 )
 
 type Repository struct {
