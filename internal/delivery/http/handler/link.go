@@ -1,0 +1,82 @@
+package handler
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"URLshorter/internal/domain"
+	"URLshorter/internal/usecase"
+
+	"github.com/gorilla/mux"
+)
+
+type LinkHandler struct {
+	service *usecase.LinkService
+}
+
+func NewLinkHandler(service *usecase.LinkService) *LinkHandler {
+	return &LinkHandler{
+		service: service,
+	}
+}
+
+type createLinkRequest struct {
+	URL string `json:"url"`
+}
+
+type createLinkResponse struct {
+	ShortCode string `json:"short_code"`
+}
+
+func (h *LinkHandler) CreateLink(w http.ResponseWriter, r *http.Request) {
+	var req createLinkRequest
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	link, err := h.service.CreateShortLink(r.Context(), req.URL)
+
+	if err != nil {
+		if errors.Is(err, domain.ErrEmptyURL) {
+			http.Error(w, domain.ErrEmptyURL.Error(), http.StatusBadRequest)
+			return
+		}
+
+		http.Error(w, "failed to create short link", http.StatusInternalServerError)
+		return
+	}
+
+	resp := createLinkResponse{
+		ShortCode: link.ShortCode,
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+
+	if err := json.NewEncoder(w).Encode(resp); err != nil {
+		http.Error(w, "failed to encode response", http.StatusInternalServerError)
+		return
+	}
+
+}
+
+func (h *LinkHandler) GetLink(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	code := vars["code"]
+
+	link, err := h.service.GetByCode(r.Context(), code)
+	if err != nil {
+		if errors.Is(err, domain.ErrLinkNotFound) {
+			http.Error(w, "link not found", http.StatusNotFound)
+			return
+		}
+
+		http.Error(w, "failed to get link", http.StatusInternalServerError)
+		return
+	}
+
+	http.Redirect(w, r, link.OriginalURL, http.StatusFound)
+}
