@@ -11,37 +11,30 @@ import (
 	"github.com/gorilla/mux"
 
 	"github.com/liss-ai/url-shortener/internal/domain"
-	"github.com/liss-ai/url-shortener/internal/usecase"
 )
 
-type fakeRepo struct {
-	saveFn      func(ctx context.Context, link domain.Link) error
-	getByCodeFn func(ctx context.Context, code string) (domain.Link, error)
-	getByURLFn  func(ctx context.Context, url string) (domain.Link, error)
+type fakeService struct {
+	createShortLinkFn func(ctx context.Context, originalURL string) (domain.Link, error)
+	getByCodeFn       func(ctx context.Context, code string) (domain.Link, error)
 }
 
-func (f fakeRepo) Save(ctx context.Context, link domain.Link) error {
-	return f.saveFn(ctx, link)
+func (f fakeService) CreateShortLink(ctx context.Context, originalURL string) (domain.Link, error) {
+	return f.createShortLinkFn(ctx, originalURL)
 }
 
-func (f fakeRepo) GetByCode(ctx context.Context, code string) (domain.Link, error) {
+func (f fakeService) GetByCode(ctx context.Context, code string) (domain.Link, error) {
 	return f.getByCodeFn(ctx, code)
 }
 
-func (f fakeRepo) GetByURL(ctx context.Context, url string) (domain.Link, error) {
-	return f.getByURLFn(ctx, url)
-}
-
 func TestCreateLinkSuccess(t *testing.T) {
-	h := NewLinkHandler(usecase.NewLinkService(fakeRepo{
-		saveFn: func(ctx context.Context, link domain.Link) error { return nil },
-		getByURLFn: func(ctx context.Context, url string) (domain.Link, error) {
-			return domain.Link{}, domain.ErrLinkNotFound
+	h := NewLinkHandler(fakeService{
+		createShortLinkFn: func(ctx context.Context, originalURL string) (domain.Link, error) {
+			return domain.Link{ShortCode: "abc123defg", OriginalURL: originalURL}, nil
 		},
 		getByCodeFn: func(ctx context.Context, code string) (domain.Link, error) {
-			return domain.Link{}, domain.ErrLinkNotFound
+			return domain.Link{}, nil
 		},
-	}))
+	})
 
 	req := httptest.NewRequest(http.MethodPost, "/links", strings.NewReader(`{"url":"https://example.com"}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -64,15 +57,14 @@ func TestCreateLinkSuccess(t *testing.T) {
 }
 
 func TestCreateLinkWithEmptyURLReturnsBadRequest(t *testing.T) {
-	h := NewLinkHandler(usecase.NewLinkService(fakeRepo{
-		saveFn: func(ctx context.Context, link domain.Link) error { return nil },
-		getByURLFn: func(ctx context.Context, url string) (domain.Link, error) {
-			return domain.Link{}, domain.ErrLinkNotFound
+	h := NewLinkHandler(fakeService{
+		createShortLinkFn: func(ctx context.Context, originalURL string) (domain.Link, error) {
+			return domain.Link{}, domain.ErrEmptyURL
 		},
 		getByCodeFn: func(ctx context.Context, code string) (domain.Link, error) {
-			return domain.Link{}, domain.ErrLinkNotFound
+			return domain.Link{}, nil
 		},
-	}))
+	})
 
 	req := httptest.NewRequest(http.MethodPost, "/links", strings.NewReader(`{"url":"   "}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -86,15 +78,14 @@ func TestCreateLinkWithEmptyURLReturnsBadRequest(t *testing.T) {
 }
 
 func TestCreateLinkWithInvalidURLReturnsBadRequest(t *testing.T) {
-	h := NewLinkHandler(usecase.NewLinkService(fakeRepo{
-		saveFn: func(ctx context.Context, link domain.Link) error { return nil },
-		getByURLFn: func(ctx context.Context, url string) (domain.Link, error) {
-			return domain.Link{}, domain.ErrLinkNotFound
+	h := NewLinkHandler(fakeService{
+		createShortLinkFn: func(ctx context.Context, originalURL string) (domain.Link, error) {
+			return domain.Link{}, domain.ErrInvalidURL
 		},
 		getByCodeFn: func(ctx context.Context, code string) (domain.Link, error) {
-			return domain.Link{}, domain.ErrLinkNotFound
+			return domain.Link{}, nil
 		},
-	}))
+	})
 
 	req := httptest.NewRequest(http.MethodPost, "/links", strings.NewReader(`{"url":"example.com"}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -108,15 +99,14 @@ func TestCreateLinkWithInvalidURLReturnsBadRequest(t *testing.T) {
 }
 
 func TestGetLinkRedirectsToOriginalURL(t *testing.T) {
-	h := NewLinkHandler(usecase.NewLinkService(fakeRepo{
-		saveFn: func(ctx context.Context, link domain.Link) error { return nil },
-		getByURLFn: func(ctx context.Context, url string) (domain.Link, error) {
-			return domain.Link{}, domain.ErrLinkNotFound
+	h := NewLinkHandler(fakeService{
+		createShortLinkFn: func(ctx context.Context, originalURL string) (domain.Link, error) {
+			return domain.Link{}, nil
 		},
 		getByCodeFn: func(ctx context.Context, code string) (domain.Link, error) {
 			return domain.Link{ShortCode: code, OriginalURL: "https://example.com"}, nil
 		},
-	}))
+	})
 
 	req := httptest.NewRequest(http.MethodGet, "/abc123", nil)
 	req = mux.SetURLVars(req, map[string]string{"code": "abc123"})

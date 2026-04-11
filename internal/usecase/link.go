@@ -90,9 +90,5 @@ func validateURL(raw string) (string, error) {
 		return "", domain.ErrInvalidURL
 	}
 
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return "", domain.ErrInvalidURL
-	}
-
 	return trimmed, nil
 }

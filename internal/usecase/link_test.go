@@ -75,7 +75,6 @@ func TestCreateShortLinkReturnsErrInvalidURL(t *testing.T) {
 
 	tests := []string{
 		"example.com",
-		"ftp://example.com",
 		"https:///path-only",
 	}
 
@@ -84,6 +83,36 @@ func TestCreateShortLinkReturnsErrInvalidURL(t *testing.T) {
 		if !errors.Is(err, domain.ErrInvalidURL) {
 			t.Fatalf("expected ErrInvalidURL for %q, got %v", input, err)
 		}
+	}
+}
+
+func TestCreateShortLinkAcceptsNonHTTPURLScheme(t *testing.T) {
+	var saved domain.Link
+
+	service := NewLinkService(fakeRepo{
+		saveFn: func(ctx context.Context, link domain.Link) error {
+			saved = link
+			return nil
+		},
+		getByURLFn: func(ctx context.Context, url string) (domain.Link, error) {
+			return domain.Link{}, domain.ErrLinkNotFound
+		},
+		getByCodeFn: func(ctx context.Context, code string) (domain.Link, error) {
+			return domain.Link{}, domain.ErrLinkNotFound
+		},
+	})
+
+	link, err := service.CreateShortLink(context.Background(), "ftp://example.com")
+	if err != nil {
+		t.Fatalf("CreateShortLink returned error: %v", err)
+	}
+
+	if link.OriginalURL != "ftp://example.com" {
+		t.Fatalf("unexpected original url: %s", link.OriginalURL)
+	}
+
+	if saved != link {
+		t.Fatalf("expected saved link to match returned link")
 	}
 }
 

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,14 +9,18 @@ import (
 	"github.com/gorilla/mux"
 
 	"github.com/liss-ai/url-shortener/internal/domain"
-	"github.com/liss-ai/url-shortener/internal/usecase"
 )
 
-type LinkHandler struct {
-	service *usecase.LinkService
+type LinkService interface {
+	CreateShortLink(ctx context.Context, originalURL string) (domain.Link, error)
+	GetByCode(ctx context.Context, code string) (domain.Link, error)
 }
 
-func NewLinkHandler(service *usecase.LinkService) *LinkHandler {
+type LinkHandler struct {
+	service LinkService
+}
+
+func NewLinkHandler(service LinkService) *LinkHandler {
 	return &LinkHandler{
 		service: service,
 	}

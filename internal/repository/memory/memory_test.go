@@ -12,7 +12,7 @@ import (
 )
 
 func TestSaveAndGet(t *testing.T) {
-	repo := NewRepository()
+	repo := MustNewRepository()
 	link := domain.Link{
 		ShortCode:   "abc123def_",
 		OriginalURL: "https://example.com",
@@ -42,7 +42,7 @@ func TestSaveAndGet(t *testing.T) {
 }
 
 func TestGetReturnsErrLinkNotFound(t *testing.T) {
-	repo := NewRepository()
+	repo := MustNewRepository()
 
 	_, err := repo.GetByCode(context.Background(), "missing")
 	if !errors.Is(err, domain.ErrLinkNotFound) {
@@ -56,7 +56,7 @@ func TestGetReturnsErrLinkNotFound(t *testing.T) {
 }
 
 func TestDumpAndLoad(t *testing.T) {
-	repo := NewRepository()
+	repo := MustNewRepository()
 	link := domain.Link{
 		ShortCode:   "abc123def_",
 		OriginalURL: "https://example.com",
@@ -72,7 +72,7 @@ func TestDumpAndLoad(t *testing.T) {
 		t.Fatalf("DumpToFile returned error: %v", err)
 	}
 
-	restored := NewRepository()
+	restored := MustNewRepository()
 	if err := restored.LoadFromFile(path); err != nil {
 		t.Fatalf("LoadFromFile returned error: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestNewRepositoryWithDumpLoadsExistingSnapshot(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "memory-dump.json")
 
-	repo := NewRepository()
+	repo := MustNewRepository()
 	link := domain.Link{
 		ShortCode:   "abc123def_",
 		OriginalURL: "https://example.com",
@@ -103,9 +103,9 @@ func TestNewRepositoryWithDumpLoadsExistingSnapshot(t *testing.T) {
 		t.Fatalf("DumpToFile returned error: %v", err)
 	}
 
-	loaded, err := NewRepositoryWithDump(path)
+	loaded, err := NewRepository(WithDump(path))
 	if err != nil {
-		t.Fatalf("NewRepositoryWithDump returned error: %v", err)
+		t.Fatalf("NewRepository with WithDump returned error: %v", err)
 	}
 
 	got, err := loaded.GetByCode(context.Background(), link.ShortCode)
@@ -121,9 +121,9 @@ func TestNewRepositoryWithDumpLoadsExistingSnapshot(t *testing.T) {
 func TestNewRepositoryWithDumpIgnoresMissingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.json")
 
-	repo, err := NewRepositoryWithDump(path)
+	repo, err := NewRepository(WithDump(path))
 	if err != nil {
-		t.Fatalf("NewRepositoryWithDump returned error: %v", err)
+		t.Fatalf("NewRepository with WithDump returned error: %v", err)
 	}
 
 	if repo == nil {
@@ -135,9 +135,9 @@ func TestStartAutoDumpCreatesDumpFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "memory-dump.json")
 
-	repo, err := NewRepositoryWithDump(path)
+	repo, err := NewRepository(WithDump(path))
 	if err != nil {
-		t.Fatalf("NewRepositoryWithDump returned error: %v", err)
+		t.Fatalf("NewRepository with WithDump returned error: %v", err)
 	}
 
 	if err := repo.Save(context.Background(), domain.Link{

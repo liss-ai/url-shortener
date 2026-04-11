@@ -23,33 +23,49 @@ type snapshot struct {
 	Links []domain.Link `json:"links"`
 }
 
-func NewRepository() *Repository {
-	return &Repository{
-		byCode: make(map[string]domain.Link),
-		byURL:  make(map[string]domain.Link),
+type Option func(*Repository) error
+
+func WithDump(path string) Option {
+	return func(r *Repository) error {
+		r.dumpPath = path
+		if path == "" {
+			return nil
+		}
+
+		if err := r.LoadFromFile(path); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+
+			return err
+		}
+
+		return nil
 	}
 }
 
-func NewRepositoryWithDump(path string) (*Repository, error) {
+func NewRepository(opts ...Option) (*Repository, error) {
 	repo := &Repository{
-		byCode:   make(map[string]domain.Link),
-		byURL:    make(map[string]domain.Link),
-		dumpPath: path,
+		byCode: make(map[string]domain.Link),
+		byURL:  make(map[string]domain.Link),
 	}
 
-	if path == "" {
-		return repo, nil
-	}
-
-	if err := repo.LoadFromFile(path); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return repo, nil
+	for _, opt := range opts {
+		if err := opt(repo); err != nil {
+			return nil, err
 		}
-
-		return repo, err
 	}
 
 	return repo, nil
+}
+
+func MustNewRepository(opts ...Option) *Repository {
+	repo, err := NewRepository(opts...)
+	if err != nil {
+		panic(err)
+	}
+
+	return repo
 }
 
 func (r *Repository) GetByCode(ctx context.Context, code string) (domain.Link, error) {

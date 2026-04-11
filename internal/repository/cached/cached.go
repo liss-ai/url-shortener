@@ -2,9 +2,9 @@ package cached
 
 import (
 	"context"
+	"log"
 
 	"github.com/liss-ai/url-shortener/internal/domain"
-	"github.com/liss-ai/url-shortener/internal/usecase"
 )
 
 type Cache interface {
@@ -12,12 +12,18 @@ type Cache interface {
 	Set(ctx context.Context, key, value string) error
 }
 
+type PrimaryRepository interface {
+	Save(ctx context.Context, link domain.Link) error
+	GetByCode(ctx context.Context, code string) (domain.Link, error)
+	GetByURL(ctx context.Context, url string) (domain.Link, error)
+}
+
 type Repository struct {
-	primary usecase.LinkRepo
+	primary PrimaryRepository
 	cache   Cache
 }
 
-func NewRepository(primary usecase.LinkRepo, cache Cache) *Repository {
+func NewRepository(primary PrimaryRepository, cache Cache) *Repository {
 	return &Repository{
 		primary: primary,
 		cache:   cache,
@@ -29,7 +35,9 @@ func (r *Repository) Save(ctx context.Context, link domain.Link) error {
 		return err
 	}
 
-	_ = r.cache.Set(ctx, cacheKey(link.ShortCode), link.OriginalURL)
+	if err := r.cache.Set(ctx, cacheKey(link.ShortCode), link.OriginalURL); err != nil {
+		log.Printf("cache set failed for code %q: %v", link.ShortCode, err)
+	}
 
 	return nil
 }
@@ -48,7 +56,9 @@ func (r *Repository) GetByCode(ctx context.Context, code string) (domain.Link, e
 		return domain.Link{}, err
 	}
 
-	_ = r.cache.Set(ctx, cacheKey(code), link.OriginalURL)
+	if err := r.cache.Set(ctx, cacheKey(code), link.OriginalURL); err != nil {
+		log.Printf("cache set failed for code %q: %v", code, err)
+	}
 
 	return link, nil
 }

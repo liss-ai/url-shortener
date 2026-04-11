@@ -1,2 +1,7 @@
 .gocache
 DS_Store
+data
+.env
+.env.local
+.idea 
+.vscode
