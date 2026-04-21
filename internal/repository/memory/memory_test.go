@@ -55,6 +55,44 @@ func TestGetReturnsErrLinkNotFound(t *testing.T) {
 	}
 }
 
+func TestSaveReturnsErrShortCodeConflict(t *testing.T) {
+	repo := MustNewRepository()
+
+	if err := repo.Save(context.Background(), domain.Link{
+		ShortCode:   "abc123def_",
+		OriginalURL: "https://example.com/1",
+	}); err != nil {
+		t.Fatalf("Save returned error: %v", err)
+	}
+
+	err := repo.Save(context.Background(), domain.Link{
+		ShortCode:   "abc123def_",
+		OriginalURL: "https://example.com/2",
+	})
+	if !errors.Is(err, domain.ErrShortCodeConflict) {
+		t.Fatalf("expected ErrShortCodeConflict, got %v", err)
+	}
+}
+
+func TestSaveReturnsErrOriginalURLConflict(t *testing.T) {
+	repo := MustNewRepository()
+
+	if err := repo.Save(context.Background(), domain.Link{
+		ShortCode:   "abc123def_",
+		OriginalURL: "https://example.com/1",
+	}); err != nil {
+		t.Fatalf("Save returned error: %v", err)
+	}
+
+	err := repo.Save(context.Background(), domain.Link{
+		ShortCode:   "xyz987qwer",
+		OriginalURL: "https://example.com/1",
+	})
+	if !errors.Is(err, domain.ErrOriginalURLConflict) {
+		t.Fatalf("expected ErrOriginalURLConflict, got %v", err)
+	}
+}
+
 func TestDumpAndLoad(t *testing.T) {
 	repo := MustNewRepository()
 	link := domain.Link{

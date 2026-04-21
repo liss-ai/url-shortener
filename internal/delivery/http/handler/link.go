@@ -72,6 +72,11 @@ func (h *LinkHandler) GetLink(w http.ResponseWriter, r *http.Request) {
 
 	link, err := h.service.GetByCode(r.Context(), code)
 	if err != nil {
+		if errors.Is(err, domain.ErrEmptyShortCode) || errors.Is(err, domain.ErrInvalidShortCode) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
 		if errors.Is(err, domain.ErrLinkNotFound) {
 			http.Error(w, "link not found", http.StatusNotFound)
 			return

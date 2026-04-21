@@ -1,26 +1,46 @@
 package shortcode
 
 import (
-	"crypto/sha256"
-	"strconv"
+	"crypto/rand"
 )
 
-const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
-const length = 10
+const Alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+const Length = 10
 
-func GenerateFromURL(url string, probe int) string {
-	input := url
-	if probe > 0 {
-		input = url + ":" + strconv.Itoa(probe)
+type RandomGenerator struct{}
+
+func NewRandomGenerator() *RandomGenerator {
+	return &RandomGenerator{}
+}
+
+func (g *RandomGenerator) GetAlphabet() string {
+	return Alphabet
+}
+
+func (g *RandomGenerator) GetLength() int {
+	return Length
+}
+
+func (g *RandomGenerator) Generate() (string, error) {
+	code := make([]byte, Length)
+	buf := make([]byte, 1)
+
+	alphabetLen := len(Alphabet)
+	maxValidByte := 256 - (256 % alphabetLen)
+
+	for i := 0; i < Length; i++ {
+		for {
+			if _, err := rand.Read(buf); err != nil {
+				return "", err
+			}
+
+			byteVal := int(buf[0])
+			if byteVal < maxValidByte {
+				code[i] = Alphabet[byteVal%alphabetLen]
+				break
+			}
+		}
 	}
 
-	sum := sha256.Sum256([]byte(input))
-
-	code := make([]byte, length)
-	for i := 0; i < length; i++ {
-		index := int(sum[i]) % len(alphabet)
-		code[i] = alphabet[index]
-	}
-
-	return string(code)
+	return string(code), nil
 }

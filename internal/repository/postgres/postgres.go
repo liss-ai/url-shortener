@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/liss-ai/url-shortener/internal/domain"
 )
 
@@ -23,6 +25,24 @@ func (r *Repository) Save(ctx context.Context, link domain.Link) error {
 	`
 
 	_, err := r.db.ExecContext(ctx, query, link.ShortCode, link.OriginalURL)
+	return mapSaveError(err)
+}
+
+func mapSaveError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		switch {
+		case strings.Contains(pgErr.ConstraintName, "original_url"):
+			return domain.ErrOriginalURLConflict
+		case strings.Contains(pgErr.ConstraintName, "short_code"), strings.Contains(pgErr.ConstraintName, "pkey"):
+			return domain.ErrShortCodeConflict
+		}
+	}
+
 	return err
 }
 
