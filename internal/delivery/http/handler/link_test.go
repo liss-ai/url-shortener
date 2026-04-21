@@ -122,3 +122,24 @@ func TestGetLinkRedirectsToOriginalURL(t *testing.T) {
 		t.Fatalf("unexpected redirect location: %s", location)
 	}
 }
+
+func TestGetLinkWithInvalidShortCodeReturnsBadRequest(t *testing.T) {
+	h := NewLinkHandler(fakeService{
+		createShortLinkFn: func(ctx context.Context, originalURL string) (domain.Link, error) {
+			return domain.Link{}, nil
+		},
+		getByCodeFn: func(ctx context.Context, code string) (domain.Link, error) {
+			return domain.Link{}, domain.ErrInvalidShortCode
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/invalid", nil)
+	req = mux.SetURLVars(req, map[string]string{"code": "invalid"})
+	w := httptest.NewRecorder()
+
+	h.GetLink(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected status %d, got %d", http.StatusBadRequest, w.Code)
+	}
+}

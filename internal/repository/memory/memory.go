@@ -14,8 +14,8 @@ import (
 
 type Repository struct {
 	mu       sync.RWMutex
-	byCode   map[string]domain.Link
-	byURL    map[string]domain.Link
+	byCode   map[string]string
+	byURL    map[string]string
 	dumpPath string
 }
 
@@ -46,8 +46,8 @@ func WithDump(path string) Option {
 
 func NewRepository(opts ...Option) (*Repository, error) {
 	repo := &Repository{
-		byCode: make(map[string]domain.Link),
-		byURL:  make(map[string]domain.Link),
+		byCode: make(map[string]string),
+		byURL:  make(map[string]string),
 	}
 
 	for _, opt := range opts {
@@ -72,32 +72,46 @@ func (r *Repository) GetByCode(ctx context.Context, code string) (domain.Link, e
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	link, ok := r.byCode[code]
+	originalURL, ok := r.byCode[code]
 	if !ok {
 		return domain.Link{}, domain.ErrLinkNotFound
 	}
 
-	return link, nil
+	return domain.Link{
+		ShortCode:   code,
+		OriginalURL: originalURL,
+	}, nil
 }
 
 func (r *Repository) GetByURL(ctx context.Context, url string) (domain.Link, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	link, ok := r.byURL[url]
+	shortCode, ok := r.byURL[url]
 	if !ok {
 		return domain.Link{}, domain.ErrLinkNotFound
 	}
 
-	return link, nil
+	return domain.Link{
+		ShortCode:   shortCode,
+		OriginalURL: url,
+	}, nil
 }
 
 func (r *Repository) Save(ctx context.Context, link domain.Link) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.byCode[link.ShortCode] = link
-	r.byURL[link.OriginalURL] = link
+	if existingOriginalURL, ok := r.byCode[link.ShortCode]; ok && existingOriginalURL != link.OriginalURL {
+		return domain.ErrShortCodeConflict
+	}
+
+	if existingShortCode, ok := r.byURL[link.OriginalURL]; ok && existingShortCode != link.ShortCode {
+		return domain.ErrOriginalURLConflict
+	}
+
+	r.byCode[link.ShortCode] = link.OriginalURL
+	r.byURL[link.OriginalURL] = link.ShortCode
 
 	return nil
 }
@@ -105,8 +119,11 @@ func (r *Repository) Save(ctx context.Context, link domain.Link) error {
 func (r *Repository) DumpToFile(path string) error {
 	r.mu.RLock()
 	links := make([]domain.Link, 0, len(r.byCode))
-	for _, link := range r.byCode {
-		links = append(links, link)
+	for shortCode, originalURL := range r.byCode {
+		links = append(links, domain.Link{
+			ShortCode:   shortCode,
+			OriginalURL: originalURL,
+		})
 	}
 	r.mu.RUnlock()
 
@@ -152,11 +169,11 @@ func (r *Repository) LoadFromFile(path string) error {
 		return err
 	}
 
-	byCode := make(map[string]domain.Link, len(dump.Links))
-	byURL := make(map[string]domain.Link, len(dump.Links))
+	byCode := make(map[string]string, len(dump.Links))
+	byURL := make(map[string]string, len(dump.Links))
 	for _, link := range dump.Links {
-		byCode[link.ShortCode] = link
-		byURL[link.OriginalURL] = link
+		byCode[link.ShortCode] = link.OriginalURL
+		byURL[link.OriginalURL] = link.ShortCode
 	}
 
 	r.mu.Lock()
