@@ -26,12 +26,9 @@ func (g *RandomGenerator) Generate() (string, error) {
 	buf := make([]byte, 1)
 
 	alphabetLen := len(Alphabet)
-	// Calculate the largest multiple of alphabetLen that fits in a byte
-	// This is used for rejection sampling to ensure uniform distribution
 	maxValidByte := 256 - (256 % alphabetLen)
 
 	for i := 0; i < Length; i++ {
-		// Rejection sampling: keep generating until we get a valid byte
 		for {
 			if _, err := rand.Read(buf); err != nil {
 				return "", err
